@@ -183,10 +183,10 @@ body{padding-top:env(safe-area-inset-top,0px)}
       </label>
       <label class="full">
         <span id="amtLabel">Amount (AED)</span>
-        <input id="amount" class="amount num" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" required>
+        <input id="amount" class="amount num money" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required>
       </label>
       <label class="full hidden" id="toWrap"><span id="toLabel">Amount received</span>
-        <input id="toAmount" class="num" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00">
+        <input id="toAmount" class="num money" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00">
       </label>
       <label class="full chk hidden" id="asExpWrap"><input type="checkbox" id="asExp"><span>Count this transfer as an expense (e.g. credit card payment)</span></label>
       <p class="hint full hidden" id="xferHint">Transfers only move money between your accounts. They are not counted as spending.</p>
@@ -331,6 +331,22 @@ body{padding-top:env(safe-area-inset-top,0px)}
     if(s===t)return "Today";
     return d.toLocaleDateString("en",{weekday:"short",day:"numeric",month:"short"});
   }
+  // Money fields accept commas: 1,250.50 and 1250.50 both work.
+  function parseNum(v){
+    v=String(v==null?"":v).replace(/\s/g,"");
+    if(!v)return NaN;
+    if(v.indexOf(".")<0&&/^[^,]*,\d{1,2}$/.test(v))v=v.replace(",",".");   // 12,50 = 12.50
+    else v=v.replace(/,/g,"");
+    var n=Number(v);return isFinite(n)?n:NaN;
+  }
+  function fmtNum(n){n=Number(n);return n?n.toLocaleString("en",{maximumFractionDigits:2}):""}
+  document.addEventListener("focusout",function(e){
+    var t=e.target;
+    if(t&&t.classList&&t.classList.contains("money")&&t.value){
+      var n=parseNum(t.value);
+      if(!isNaN(n))t.value=fmtNum(n)||t.value;
+    }
+  });
   function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 
   /* ---------- storage ---------- */
@@ -707,7 +723,7 @@ body{padding-top:env(safe-area-inset-top,0px)}
 
   $("addForm").addEventListener("submit",function(e){
     e.preventDefault();
-    var amt=parseFloat($("amount").value);
+    var amt=parseNum($("amount").value);
     var err=$("err");err.textContent="";
     if(!(amt>0)){err.textContent="Enter an amount greater than zero.";$("amount").focus();return}
     var date=$("date").value;
@@ -721,7 +737,7 @@ body{padding-top:env(safe-area-inset-top,0px)}
       if(!x.to||x.to===x.acct){err.textContent="Choose a different account to transfer to.";return}
       if(curOf(x.to)===x.cur){x.toAmount=x.amount}
       else{
-        var ta=parseFloat($("toAmount").value);
+        var ta=parseNum($("toAmount").value);
         if(!(ta>0)){err.textContent="Enter the amount "+acctName(x.to)+" receives.";$("toAmount").focus();return}
         x.toAmount=Math.round(ta*100)/100;
       }
@@ -774,22 +790,22 @@ body{padding-top:env(safe-area-inset-top,0px)}
   });
   var settingsSig="";
   function inp(type,id,val,ph){var i=el("input");i.type=type;i.id=id;if(val!==undefined&&val!=="")i.value=val;if(ph)i.placeholder=ph;
-    if(type==="number"){i.setAttribute("inputmode","decimal");i.step="0.01"}return i}
+    if(type==="number"){i.type="text";i.className="money";i.setAttribute("inputmode","decimal");i.setAttribute("autocomplete","off")}return i}
   function buildSettings(){
     var box=$("acctSettings");box.textContent="";
     groups().forEach(function(g){
       var h=el("h3",null,g.name+" ("+g.cur+")");h.style.margin="14px 0 6px";box.appendChild(h);
-      var bl=el("label",null,"Monthly budget for this tab");bl.appendChild(inp("number","bud_"+g.id,state.settings.budgets[g.id]||"","0 = none"));
-      bl.lastChild.min="0";bl.lastChild.step="1";bl.style.marginBottom="8px";box.appendChild(bl);
+      var bl=el("label",null,"Monthly budget for this tab");bl.appendChild(inp("number","bud_"+g.id,fmtNum(state.settings.budgets[g.id]),"0 = none"));
+      bl.style.marginBottom="8px";box.appendChild(bl);
       box.appendChild(el("div","alabel","Accounts · name and opening balance"));
       accountsIn(g.id).forEach(function(a){
         var row=el("div","arow");
         var n=inp("text","an_"+a.id,a.name);n.maxLength=30;n.setAttribute("aria-label","Account name");
-        var o=inp("number","ao_"+a.id,a.opening||"","0");o.setAttribute("aria-label","Opening balance");
+        var o=inp("number","ao_"+a.id,fmtNum(a.opening),"0");o.setAttribute("aria-label","Opening balance");
         var d=el("button",null,"×");d.type="button";d.setAttribute("aria-label","Delete "+a.name);
-        n.addEventListener("change",function(){a.name=n.value.trim().slice(0,30)||a.name;n.value=a.name;saveSettings();render()});
-        o.addEventListener("change",function(){a.opening=parseFloat(o.value)||0;saveSettings();render()});
-        d.addEventListener("click",function(){removeAccount(a)});
+        n.addEventListener("change",function(){var c=acctById(a.id);if(!c)return;c.name=n.value.trim().slice(0,30)||c.name;n.value=c.name;saveSettings();render()});
+        o.addEventListener("change",function(){var c=acctById(a.id);if(!c)return;c.opening=parseNum(o.value)||0;saveSettings();render()});
+        d.addEventListener("click",function(){var c=acctById(a.id);if(c)removeAccount(c)});
         row.appendChild(n);row.appendChild(o);row.appendChild(d);box.appendChild(row);
       });
       var add=el("div","arow addrow");
@@ -798,7 +814,7 @@ body{padding-top:env(safe-area-inset-top,0px)}
       nb.addEventListener("click",function(){addAccount(g.id,nn.value)});
       nn.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addAccount(g.id,nn.value)}});
       add.appendChild(nn);add.appendChild(nb);box.appendChild(add);
-      $("bud_"+g.id).addEventListener("change",function(){state.settings.budgets[g.id]=Math.max(0,parseFloat(this.value)||0);saveSettings();render()});
+      $("bud_"+g.id).addEventListener("change",function(){state.settings.budgets[g.id]=Math.max(0,parseNum(this.value)||0);saveSettings();render()});
     });
     settingsSig=sigOf();
   }
@@ -808,9 +824,9 @@ body{padding-top:env(safe-area-inset-top,0px)}
     state.settings.accounts.forEach(function(a){
       var n=$("an_"+a.id),o=$("ao_"+a.id);
       if(n&&document.activeElement!==n)n.value=a.name;
-      if(o&&document.activeElement!==o)o.value=a.opening||"";
+      if(o&&document.activeElement!==o)o.value=fmtNum(a.opening);
     });
-    groups().forEach(function(gg){var g=gg.id;var b=$("bud_"+g);if(b&&document.activeElement!==b)b.value=state.settings.budgets[g]||""});
+    groups().forEach(function(gg){var g=gg.id;var b=$("bud_"+g);if(b&&document.activeElement!==b)b.value=fmtNum(state.settings.budgets[g])});
   }
   function addAccount(g,name){
     name=(name||"").trim().slice(0,30);
