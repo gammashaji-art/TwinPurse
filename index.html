@@ -155,6 +155,7 @@ body{padding-top:env(safe-area-inset-top,0px)}
     <button type="button" role="radio" data-acct="WIFE" aria-checked="false"><span class="tn">Wife India</span><span class="tb num"></span></button>
   </div>
   <div class="chips" id="subTabs"></div>
+  <p class="hint" id="renameHint" style="margin:6px 2px 0">Tap the selected account again to rename it.</p>
 
   <section class="card summary" aria-live="polite">
     <div class="label" id="sumLabel">Spent this month</div>
@@ -853,6 +854,13 @@ body{padding-top:env(safe-area-inset-top,0px)}
       return;
     }
     var v=btn.getAttribute("data-sub");if(!v)return;
+    // Tapping the account that is already selected opens its name for renaming.
+    var only=accountsIn(state.tab).length===1;
+    if(v!=="all"&&(state.sub===v||only)){
+      var st2=$("settings");if(!st2.classList.contains("open"))$("toggleSettings").click();
+      var nf=$("an_"+v);if(nf){nf.scrollIntoView&&nf.scrollIntoView({block:"center"});nf.focus();nf.select&&nf.select()}
+      return;
+    }
     state.sub=v;render();pickFormAcct();
   });
   $("fAcct").addEventListener("change",function(){state.fAcct=this.value;updateFormUI()});
